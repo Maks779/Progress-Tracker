@@ -51,5 +51,6 @@ export type ListSessionsParams = {
    * @maximum 100
    */
   limit?: number;
+  /** `next_cursor` from the previous page, as it came. */
   cursor?: string | null;
 };

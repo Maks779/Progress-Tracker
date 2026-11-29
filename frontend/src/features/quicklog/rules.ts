@@ -15,6 +15,9 @@ export const LIMITS = {
   pages: 10_000,
 } as const;
 
+/** The first day a session can be on: the server keeps history from 2000 on. */
+export const EARLIEST_DATE = '2000-01-01';
+
 /** The form a tracker logs with; strength trackers log a workout instead. */
 export function kindOf(tracker: Pick<TrackerSummary, 'type' | 'general_mode'>): QuickKind | null {
   if (tracker.type === 'cardio' || tracker.type === 'reading') {
@@ -120,7 +123,8 @@ export type Problem =
   | 'pagesTooFew'
   | 'pastLastPage'
   | 'noBook'
-  | 'inFuture';
+  | 'inFuture'
+  | 'tooEarly';
 
 export type Problems = Partial<Record<'duration' | 'distance' | 'minutes' | 'count' | 'pages' | 'book' | 'when', Problem>>;
 
@@ -131,6 +135,14 @@ export function startedAt(date: string, time: string): Date {
   const [year, month, day] = date.split('-').map(Number);
   const [hours, minutes] = time.split(':').map(Number);
   return new Date(year, month - 1, day, hours, minutes);
+}
+
+/** A moment that has not come yet, or a day before the earliest one a session can be on. */
+export function whenProblem(date: string, time: string, now: number): 'inFuture' | 'tooEarly' | undefined {
+  if (startedAt(date, time).getTime() > now) {
+    return 'inFuture';
+  }
+  return date < EARLIEST_DATE ? 'tooEarly' : undefined;
 }
 
 function minutesProblem(text: string, required: boolean): Problem | undefined {
@@ -150,8 +162,9 @@ function minutesProblem(text: string, required: boolean): Problem | undefined {
 /** What keeps the form from being saved, per field; empty when it can be saved. */
 export function problemsOf(kind: QuickKind, form: QuickForm, unit: DistanceUnit, reading: ReadingContext | null, now: Date): Problems {
   const problems: Problems = {};
-  if (startedAt(form.date, form.time).getTime() > now.getTime()) {
-    problems.when = 'inFuture';
+  const when = whenProblem(form.date, form.time, now.getTime());
+  if (when) {
+    problems.when = when;
   }
   if (kind === 'cardio') {
     const duration = parseDuration(form.durationText);

@@ -13,7 +13,7 @@ const METRES = { km: 1000, mi: 1609.344 } as const;
 export const FREQUENCY = { min: 1, max: 7, initial: 3 } as const;
 
 /** The largest target the API accepts, in canonical units. */
-export const MAX_TARGET = 100_000_000;
+export const MAX_TARGET = 99_999_999;
 
 /** Strength trackers have no amount to sum up, so they offer only frequency and cumulative goals. */
 export function kindsFor(tracker: TrackerShape): GoalKind[] {

@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import DataError, IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
@@ -136,6 +137,26 @@ async def _http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
     return problem_response(exc.status_code, code, title, headers=getattr(exc, "headers", None))
 
 
+def _refused_by(exc: IntegrityError | DataError) -> str:
+    """What the database refused, for the log: a constraint or an error name, never a value."""
+    diag = getattr(exc.orig, "diag", None)
+    return getattr(diag, "constraint_name", None) or type(exc.orig).__name__
+
+
+async def _integrity_error(_: Request, exc: IntegrityError) -> JSONResponse:
+    """A write that lost a race with another one (the checks before it passed)."""
+    logger.warning("Write refused by the database: %s", _refused_by(exc))
+    return problem_response(
+        409, "conflict", "Conflict", "The change conflicts with saved data. Try again."
+    )
+
+
+async def _data_error(_: Request, exc: DataError) -> JSONResponse:
+    """A value the database cannot store, which the request checks did not catch."""
+    logger.warning("Value refused by the database: %s", _refused_by(exc))
+    return problem_response(422, "validation_error", "Validation error", "A value does not fit.")
+
+
 async def _unexpected_error(_: Request, exc: Exception) -> JSONResponse:
     logger.exception("Unhandled error", exc_info=exc)
     return problem_response(500, "internal_error", "Internal server error")
@@ -145,4 +166,6 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, _app_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(StarletteHTTPException, _http_error)
+    app.add_exception_handler(IntegrityError, _integrity_error)
+    app.add_exception_handler(DataError, _data_error)
     app.add_exception_handler(Exception, _unexpected_error)

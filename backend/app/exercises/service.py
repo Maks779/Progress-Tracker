@@ -5,6 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
+from app.database import take_turns
 from app.errors import AppError, not_found
 from app.exercises.models import Exercise
 from app.exercises.schemas import ExerciseOut, ExerciseWrite
@@ -75,6 +76,7 @@ async def put_custom(
     db: AsyncSession, user_id: UUID, exercise_id: UUID, data: ExerciseWrite
 ) -> tuple[ExerciseOut, bool]:
     """Create or update a custom exercise under a client-generated ID; also says if it was new."""
+    await take_turns(db, exercise_id)
     exercise = await db.get(Exercise, exercise_id)
     created = exercise is None
     if created:

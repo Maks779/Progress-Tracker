@@ -43,7 +43,10 @@
  */
 
 export type CalendarParams = {
-  /** @pattern ^\d{4}-(0[1-9]|1[0-2])$ */
+  /**
+   * A month from 1900-01 to 2999-12.
+   * @pattern ^(19\d\d|2\d{3})-(0[1-9]|1[0-2])$
+   */
   month: string;
   tracker_id?: string | null;
 };

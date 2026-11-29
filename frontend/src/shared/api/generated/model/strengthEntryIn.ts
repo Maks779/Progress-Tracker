@@ -46,7 +46,10 @@ import type { StrengthSetIn } from './strengthSetIn';
 export interface StrengthEntryIn {
   id: string;
   exercise_id: string;
-  /** @minimum 0 */
+  /**
+     * @minimum 0
+     * @maximum 999
+     */
   position: number;
   superset_group?: number | null;
   /**

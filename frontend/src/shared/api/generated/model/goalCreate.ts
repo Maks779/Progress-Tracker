@@ -58,7 +58,7 @@ export interface GoalCreate {
   end_date?: string | null;
   /**
      * @minimum 1
-     * @maximum 100000000
+     * @maximum 99999999
      */
   target: number;
   is_pinned?: boolean;

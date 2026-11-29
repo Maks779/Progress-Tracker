@@ -13,12 +13,14 @@ import { CalendarDays, ChevronDown, CircleAlert } from '@/shared/ui/icons';
 import { Text } from '@/shared/ui/Text';
 import { TimeField } from '@/shared/ui/TimeField';
 
+import { EARLIEST_DATE } from '../rules';
+
 type Props = { date: string; time: string; error?: string; onChange: (date: string, time: string) => void };
 
 /**
  * When it happened (design: the calendar row of a quick log): "Today, October 26 · 18:30".
  * Tapping it opens the date and the time, so a session can be logged afterwards (spec §3.2,
- * back-dating); a date after today cannot be chosen. Until the person changes them, the form
+ * back-dating); a date after today or before 2000 cannot be chosen. Until the person changes them, the form
  * passes the current moment, so a form left open still saves when it was sent.
  */
 export function WhenField({ date, time, error, onChange }: Props) {
@@ -70,6 +72,7 @@ export function WhenField({ date, time, error, onChange }: Props) {
             <DateField
               label={t('quickLog.when.date')}
               value={date}
+              minimum={EARLIEST_DATE}
               maximum={today}
               doneLabel={t('quickLog.when.done')}
               onChange={(next) => onChange(next, time)}

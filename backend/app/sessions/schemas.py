@@ -8,7 +8,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    NonNegativeInt,
     PlainSerializer,
     StringConstraints,
 )
@@ -21,12 +20,13 @@ SetKind = Literal["working", "warmup"]
 RecordType = Literal["max_weight", "max_reps", "estimated_1rm"]
 SessionName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+Position = Annotated[int, Field(ge=0, le=999)]
 
 
 class StrengthSetIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    position: NonNegativeInt
+    position: Position
     weight_kg: Annotated[Decimal, Field(gt=0, le=1000, decimal_places=4)] | None
     reps: int = Field(ge=1, le=100)
     kind: SetKind = "working"
@@ -37,8 +37,8 @@ class StrengthEntryIn(BaseModel):
 
     id: UUID
     exercise_id: UUID
-    position: NonNegativeInt
-    superset_group: int | None = Field(default=None, ge=1)
+    position: Position
+    superset_group: int | None = Field(default=None, ge=1, le=999)
     sets: list[StrengthSetIn] = Field(min_length=1, max_length=50)
 
 
@@ -185,3 +185,20 @@ class RecordPage(BaseModel):
     items: list[RecordOut]
     new_this_week: int
     next_cursor: str | None
+
+
+class SessionCursor(BaseModel):
+    """Where a History page ended: the last session's start and ID."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    t: AwareDatetime
+    id: UUID
+
+
+class RecordCursor(BaseModel):
+    """Where a Records page ended: how many records came before the next one."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    o: int = Field(ge=0)

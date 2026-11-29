@@ -8,7 +8,7 @@ import { useAccountId } from '@/features/auth/account';
 import { QuickLogForm } from '@/features/quicklog/components/QuickLogForm';
 import { WhenField } from '@/features/quicklog/components/WhenField';
 import { useBooks } from '@/features/quicklog/data';
-import { formFromSession, kindOf, startedAt } from '@/features/quicklog/rules';
+import { formFromSession, kindOf, startedAt, whenProblem } from '@/features/quicklog/rules';
 import { ExerciseCard } from '@/features/workout/components/ExerciseCard';
 import { ExerciseMenu, SetMenu } from '@/features/workout/components/sheets';
 import { exerciseName, useExerciseCatalog } from '@/features/workout/exercises';
@@ -198,7 +198,7 @@ function StrengthEdit({ session, tracker }: { session: SessionOut; tracker: Trac
   const nameOf = (exercise: DraftExercise) => exerciseName(exercise.info, t);
   const names = draft.exercises.map(nameOf);
   const problems = strengthProblems(draft, duration);
-  const future = whenChanged && startedAt(when.date, when.time).getTime() > now;
+  const whenWrong = whenChanged ? whenProblem(when.date, when.time, now) : undefined;
   const close = () => setSheet(null);
   const setTitle = (index: number, setIndex: number) => {
     const number = setNumber(draft.exercises[index].sets, setIndex);
@@ -209,7 +209,7 @@ function StrengthEdit({ session, tracker }: { session: SessionOut; tracker: Trac
   const save = async () => {
     setTried(true);
     setError(null);
-    if (problems.length > 0 || future) {
+    if (problems.length > 0 || whenWrong) {
       return;
     }
     const at = whenChanged
@@ -249,7 +249,7 @@ function StrengthEdit({ session, tracker }: { session: SessionOut; tracker: Trac
         <WhenField
           date={when.date}
           time={when.time}
-          error={tried && future ? t('quickLog.problems.when.inFuture') : undefined}
+          error={tried && whenWrong ? t(`quickLog.problems.when.${whenWrong}`) : undefined}
           onChange={(date, time) => {
             setWhen({ date, time });
             setWhenChanged(true);

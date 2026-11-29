@@ -77,6 +77,7 @@ async def home(db: AsyncSession, user: UserAccount) -> HomeStats:
     if user.main_tracker_id is not None:
         goal = await db.scalar(
             select(Goal).where(
+                Goal.user_id == user.id,
                 Goal.tracker_id == user.main_tracker_id,
                 Goal.deleted_at.is_(None),
                 Goal.is_pinned,
@@ -87,6 +88,7 @@ async def home(db: AsyncSession, user: UserAccount) -> HomeStats:
         last = await db.scalar(
             select(Session)
             .where(
+                Session.user_id == user.id,
                 Session.tracker_id == user.main_tracker_id,
                 Session.deleted_at.is_(None),
             )

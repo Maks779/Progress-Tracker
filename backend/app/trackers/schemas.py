@@ -6,7 +6,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    NonNegativeInt,
     StringConstraints,
     computed_field,
     model_validator,
@@ -103,7 +102,7 @@ class TrackerUpdate(BaseModel):
     icon: TrackerIcon | None = None
     counter_unit: CounterUnit | None = None
     counter_unit_note: CounterUnitNote | None = None
-    position: NonNegativeInt | None = None
+    position: Annotated[int, Field(ge=0, le=999)] | None = None
     archived: bool | None = None
 
     @model_validator(mode="after")

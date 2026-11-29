@@ -11,7 +11,14 @@ from app.stats.schemas import CalendarMonth, HomeStats, ProgressStats
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
-Month = Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$", examples=["2026-10"])]
+Month = Annotated[
+    str,
+    Query(
+        pattern=r"^(19\d\d|2\d{3})-(0[1-9]|1[0-2])$",
+        description="A month from 1900-01 to 2999-12.",
+        examples=["2026-10"],
+    ),
+]
 
 
 @router.get("/home", response_model=HomeStats, summary="Home screen data for the current week")

@@ -1200,7 +1200,8 @@
         "noBook": "Add the book you’re reading."
       },
       "when": {
-        "inFuture": "This time hasn’t come yet."
+        "inFuture": "This time hasn’t come yet.",
+        "tooEarly": "Pick a day in 2000 or later."
       }
     },
     "side": {

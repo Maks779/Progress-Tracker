@@ -17,7 +17,7 @@ from app.goals.rules import GoalKind, GoalPeriod, GoalStatus
 Number = Annotated[Decimal, PlainSerializer(float, return_type=float, when_used="json")]
 Metric = Literal["sessions", "distance", "duration", "pages", "count", "books"]
 GoalName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
-Target = Annotated[int, Field(ge=1, le=100_000_000)]
+Target = Annotated[int, Field(ge=1, le=99_999_999)]
 
 
 class GoalProgressOut(BaseModel):

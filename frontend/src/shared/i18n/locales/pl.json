@@ -1288,7 +1288,8 @@
         "noBook": "Dodaj książkę, którą czytasz."
       },
       "when": {
-        "inFuture": "Ta chwila jeszcze nie nadeszła."
+        "inFuture": "Ta chwila jeszcze nie nadeszła.",
+        "tooEarly": "Wybierz dzień od 2000 roku."
       }
     },
     "side": {

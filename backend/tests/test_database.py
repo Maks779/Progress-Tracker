@@ -3,6 +3,7 @@ from alembic import command
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.database import get_engine
 from tests.conftest import alembic_config, database_url_for, drop_database, recreate_database
 
 pytestmark = pytest.mark.anyio
@@ -34,3 +35,7 @@ async def test_migrations_are_applied(db: AsyncSession):
     result = await db.execute(text("SELECT count(*) FROM alembic_version"))
 
     assert result.scalar_one() == 1
+
+
+def test_database_errors_never_carry_the_values():
+    assert get_engine().sync_engine.hide_parameters is True
