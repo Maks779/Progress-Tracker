@@ -1,10 +1,13 @@
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.exercises.catalog import builtin_id
-from tests.helpers import Api, create_tracker
+from app.users.models import UserAccount
+from tests.helpers import Api, auth_headers, create_tracker
 from tests.sessions.conftest import at, entry, sets, strength
 
 pytestmark = pytest.mark.anyio
@@ -194,3 +197,23 @@ async def test_exercise_line_uses_the_heaviest_set(api: Api, gym: dict, freeze):
 
     assert [p["weight_kg"] for p in line["points"]] == [95, 100, 102.5]
     assert line["change_kg"] == 7.5
+
+
+async def test_home_never_shows_another_accounts_tracker(api: Api, db: AsyncSession, freeze):
+    freeze(THURSDAY)
+    other = Api(api.client, await auth_headers(api.client, email="sam@example.com"))
+    their_gym = await create_tracker(api.client, other.headers, "strength")
+    await lift(other, their_gym, days_ago=1)
+    goal = {"kind": "frequency", "period": "week", "metric": "sessions", "target": 3}
+    created = await api.client.post(
+        "/api/v1/goals", json={"tracker_id": their_gym["id"], **goal}, headers=other.headers
+    )
+    assert created.status_code == 201
+    me = await db.scalar(select(UserAccount).where(UserAccount.email == "alex@example.com"))
+    me.main_tracker_id = UUID(their_gym["id"])
+    await db.commit()
+
+    home = await api.get("/stats/home")
+
+    assert home["pinned_goal"] is None
+    assert home["up_next"] is None

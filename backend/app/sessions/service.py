@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
 from app.books.models import Book
+from app.database import take_turns
 from app.errors import AppError, field_error, not_found
 from app.exercises.models import Exercise
 from app.goals.service import goals_for_tracker
@@ -28,6 +29,7 @@ from app.sessions.schemas import (
     GeneralIn,
     Headline,
     ReadingIn,
+    SessionCursor,
     SessionListItem,
     SessionOut,
     SessionPage,
@@ -44,6 +46,7 @@ from app.users.models import UserAccount
 
 PARTS = ("strength", "cardio", "reading", "general")
 CLOCK_SKEW = timedelta(minutes=5)
+EARLIEST_DATE = date(2000, 1, 1)
 
 
 def expected_part(tracker: Tracker) -> str | None:
@@ -78,10 +81,15 @@ def _check_shape(tracker: Tracker, data: SessionWrite) -> None:
 
 
 def _check_time(user: UserAccount, data: SessionWrite) -> None:
+    if data.local_date < EARLIEST_DATE:
+        raise field_error("local_date", "too_early", "Sessions are from 2000 or later.")
     if data.started_at > clock.utcnow() + CLOCK_SKEW:
         raise field_error("started_at", "in_future", "A session cannot start in the future.")
-    local = data.started_at.astimezone(ZoneInfo(user.timezone)).date()
-    if abs((data.local_date - local).days) > 1:
+    try:
+        local = data.started_at.astimezone(ZoneInfo(user.timezone)).date()
+    except OverflowError:
+        local = None
+    if local is None or abs((data.local_date - local).days) > 1:
         raise field_error("local_date", "mismatch", "local_date does not match started_at.")
 
 
@@ -327,6 +335,7 @@ async def put_session(
     db: AsyncSession, user: UserAccount, session_id: UUID, data: SessionWrite
 ) -> tuple[SessionSaved, bool]:
     """Create or replace a session as a whole under a client-generated ID."""
+    await take_turns(db, session_id)
     existing = await db.get(Session, session_id)
     if existing is not None and (existing.user_id != user.id or existing.deleted_at is not None):
         raise not_found()
@@ -423,16 +432,11 @@ async def list_sessions(
     if to_date is not None:
         query = query.where(Session.local_date <= to_date)
     if cursor is not None:
-        position = decode_cursor(cursor)
-        try:
-            started_at = datetime.fromisoformat(position["t"])
-            last_id = UUID(position["id"])
-        except (KeyError, TypeError, ValueError) as error:
-            raise field_error("cursor", "invalid", "The cursor is not valid.") from error
+        after = decode_cursor(cursor, SessionCursor)
         query = query.where(
             or_(
-                Session.started_at < started_at,
-                (Session.started_at == started_at) & (Session.id < last_id),
+                Session.started_at < after.t,
+                (Session.started_at == after.t) & (Session.id < after.id),
             )
         )
     rows = (await db.execute(query)).all()

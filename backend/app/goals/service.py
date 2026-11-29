@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
 from app.books.models import Book
+from app.database import take_turns
 from app.errors import conflict, field_error
 from app.goals import rules
 from app.goals.models import Goal, GoalTarget
@@ -210,11 +211,13 @@ def _effective_from(goal_period: str | None, today: date, start: date) -> date:
 
 
 async def create_goal(db: AsyncSession, user: UserAccount, data: GoalCreate) -> GoalOut:
+    """Goal writes of one tracker take turns, so its duplicate and pin rules hold under races."""
     tracker = await db.get(Tracker, data.tracker_id)
     if tracker is None or tracker.user_id != user.id or tracker.deleted_at is not None:
         raise field_error("tracker_id", "not_found", "Tracker not found.")
     if data.metric not in allowed_metrics(tracker, data.kind):
         raise field_error("metric", "not_allowed", f"Not available for this {tracker.type} goal.")
+    await take_turns(db, tracker.id)
     if data.kind != "cumulative":
         duplicate = await db.scalar(
             select(Goal.id).where(
@@ -229,6 +232,8 @@ async def create_goal(db: AsyncSession, user: UserAccount, data: GoalCreate) -> 
             raise conflict("goal_exists", "This tracker already has a goal like this.")
     today = clock.today_in(user.timezone)
     start = data.start_date or today
+    if data.end_date is not None and data.end_date < start:
+        raise field_error("end_date", "before_start", "The end date is before the start.")
     goal = Goal(
         user_id=user.id,
         tracker_id=tracker.id,
@@ -260,6 +265,8 @@ async def update_goal(
     db: AsyncSession, user: UserAccount, goal_id: UUID, data: GoalUpdate
 ) -> GoalOut:
     goal = await get_owned(db, Goal, goal_id, user.id)
+    await take_turns(db, goal.tracker_id)
+    await db.refresh(goal)
     fields = data.model_fields_set
     if "name" in fields:
         goal.name = data.name
@@ -291,6 +298,8 @@ async def update_goal(
 
 async def delete_goal(db: AsyncSession, user: UserAccount, goal_id: UUID) -> None:
     goal = await get_owned(db, Goal, goal_id, user.id)
+    await take_turns(db, goal.tracker_id)
+    await db.refresh(goal)
     was_pinned = goal.is_pinned
     goal.deleted_at = clock.utcnow()
     goal.is_pinned = False

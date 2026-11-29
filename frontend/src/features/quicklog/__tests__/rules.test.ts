@@ -16,6 +16,7 @@ import {
   sideGoal,
   startedAt,
   toSession,
+  whenProblem,
 } from '../rules';
 
 const NOW = new Date(2026, 9, 26, 18, 30);
@@ -114,6 +115,14 @@ describe('what keeps a quick log from being saved', () => {
   it('refuses a moment in the future', () => {
     expect(problemsOf('counter', form({ time: '18:31' }), 'km', null, NOW)).toEqual({ when: 'inFuture' });
     expect(startedAt('2026-10-26', '18:30').getTime()).toBe(NOW.getTime());
+  });
+
+  it('refuses a day before 2000, which the server does not keep', () => {
+    expect(problemsOf('counter', form({ date: '1999-12-31', time: '23:59' }), 'km', null, NOW)).toEqual({ when: 'tooEarly' });
+    expect(problemsOf('counter', form({ date: '2000-01-01', time: '00:00' }), 'km', null, NOW)).toEqual({});
+    expect(whenProblem('0099-06-01', '12:00', NOW.getTime())).toBe('tooEarly');
+    expect(whenProblem('2026-10-26', '18:31', NOW.getTime())).toBe('inFuture');
+    expect(whenProblem('2026-10-26', '18:30', NOW.getTime())).toBeUndefined();
   });
 });
 

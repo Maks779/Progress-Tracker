@@ -44,7 +44,10 @@
 import type { StrengthSetInKind } from './strengthSetInKind';
 
 export interface StrengthSetIn {
-  /** @minimum 0 */
+  /**
+     * @minimum 0
+     * @maximum 999
+     */
   position: number;
   weight_kg: number | string | null;
   /**

@@ -234,6 +234,22 @@ describe('New goal', () => {
     expect(createGoal).not.toHaveBeenCalled();
   });
 
+  it('refuses a target above the largest one the server stores', async () => {
+    mockParams = { tracker: 'books' };
+    await open(<NewGoalScreen />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Amount' }));
+    await fireEvent.changeText(screen.getByLabelText('Target · pages / week'), '100000000');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create goal' }));
+
+    expect(screen.getByText('That target is too big.')).toBeTruthy();
+    expect(createGoal).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(screen.getByLabelText('Target · pages / week'), '99999999');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create goal' }));
+
+    expect(createGoal).toHaveBeenCalledWith(expect.objectContaining({ target: 99_999_999 }));
+  });
+
   it('starts on a tracker and goal that do not exist yet', async () => {
     await open(<NewGoalScreen />);
     expect(screen.getByRole('button', { name: 'Tracker: Running' })).toBeTruthy();

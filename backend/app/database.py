@@ -2,9 +2,10 @@ from collections.abc import AsyncIterator
 from datetime import datetime
 from functools import lru_cache
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends
-from sqlalchemy import DateTime, MetaData, func
+from sqlalchemy import DateTime, MetaData, func, select
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -42,7 +43,10 @@ class SoftDeleteMixin:
 
 @lru_cache
 def get_engine() -> AsyncEngine:
-    return create_async_engine(get_settings().database_url, pool_size=5, pool_pre_ping=True)
+    """Errors name the statement but never its values (names, notes, password hashes)."""
+    return create_async_engine(
+        get_settings().database_url, pool_size=5, pool_pre_ping=True, hide_parameters=True
+    )
 
 
 @lru_cache
@@ -56,3 +60,14 @@ async def get_db() -> AsyncIterator[AsyncSession]:
 
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
+
+
+async def take_turns(db: AsyncSession, key: UUID) -> None:
+    """Wait for any other request writing under the same ID, until this transaction ends.
+
+    A PostgreSQL advisory lock named after the ID: a double tap or an outbox retry that sends
+    the same new ID twice at once runs one after the other, so the second request finds the
+    row the first one created instead of inserting it again. The lock ends with the commit.
+    """
+    name = int.from_bytes(key.bytes[:8], "big", signed=True)
+    await db.execute(select(func.pg_advisory_xact_lock(name)))

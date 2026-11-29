@@ -10,6 +10,7 @@ from app import clock
 from app.books import rules
 from app.books.models import Book
 from app.books.schemas import BookOut, BookWrite
+from app.database import take_turns
 from app.errors import field_error, not_found
 from app.ownership import get_owned
 from app.sessions.reading import reading_rows
@@ -86,6 +87,7 @@ async def put_book(
     db: AsyncSession, user: UserAccount, book_id: UUID, data: BookWrite
 ) -> tuple[BookOut, bool]:
     """Create or update a book under a client-generated ID; also says if it was new."""
+    await take_turns(db, book_id)
     book = await db.get(Book, book_id)
     created = book is None
     if created:

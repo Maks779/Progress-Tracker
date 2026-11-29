@@ -6,9 +6,16 @@ from fastapi import APIRouter, Response
 from app import clock
 from app.auth.dependencies import CurrentUser
 from app.database import DbSession
-from app.pagination import Limit, decode_cursor, encode_cursor
+from app.pagination import Cursor, Limit, decode_cursor, encode_cursor
 from app.sessions import history, service
-from app.sessions.schemas import RecordPage, SessionOut, SessionPage, SessionSaved, SessionWrite
+from app.sessions.schemas import (
+    RecordCursor,
+    RecordPage,
+    SessionOut,
+    SessionPage,
+    SessionSaved,
+    SessionWrite,
+)
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 records_router = APIRouter(prefix="/records", tags=["exercises"])
@@ -22,7 +29,7 @@ async def list_sessions(
     from_date: date | None = None,
     to_date: date | None = None,
     limit: Limit = 20,
-    cursor: str | None = None,
+    cursor: Cursor = None,
 ) -> SessionPage:
     return await service.list_sessions(db, user, tracker_id, from_date, to_date, limit, cursor)
 
@@ -59,10 +66,10 @@ async def restore_session(session_id: UUID, user: CurrentUser, db: DbSession) ->
 
 @records_router.get("", response_model=RecordPage, summary="Records screen")
 async def list_records(
-    user: CurrentUser, db: DbSession, limit: Limit = 20, cursor: str | None = None
+    user: CurrentUser, db: DbSession, limit: Limit = 20, cursor: Cursor = None
 ) -> RecordPage:
+    offset = decode_cursor(cursor, RecordCursor).o if cursor else 0
     records = history.all_records(await history.strength_history(db, user.id))
-    offset = int(decode_cursor(cursor).get("o", 0)) if cursor else 0
     page = records[offset : offset + limit]
     more = offset + limit < len(records)
     return RecordPage(
