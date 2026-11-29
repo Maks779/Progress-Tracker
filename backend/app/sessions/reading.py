@@ -19,6 +19,7 @@ class ReadingRow:
     previous_end_page: int
     local_date: date
     started_at: datetime
+    tracker_id: UUID
 
     @property
     def pages_read(self) -> int:
@@ -40,6 +41,7 @@ async def reading_rows(
             func.coalesce(previous, Book.start_page),
             Session.local_date,
             Session.started_at,
+            Session.tracker_id,
         )
         .join(Session, Session.id == ReadingEntry.session_id)
         .join(Book, Book.id == ReadingEntry.book_id)
@@ -49,6 +51,15 @@ async def reading_rows(
     if book_ids is not None:
         query = query.where(ReadingEntry.book_id.in_(book_ids))
     return [ReadingRow(*row) for row in (await db.execute(query)).all()]
+
+
+async def pages_by_session(
+    db: AsyncSession, user_id: UUID, book_ids: set[UUID] | None = None
+) -> dict[UUID, int]:
+    """Pages each reading session added, for the given books only when they are named."""
+    if book_ids is not None and not book_ids:
+        return {}
+    return {row.session_id: row.pages_read for row in await reading_rows(db, user_id, book_ids)}
 
 
 async def refresh_finished(db: AsyncSession, user_id: UUID, book_ids: set[UUID]) -> None:

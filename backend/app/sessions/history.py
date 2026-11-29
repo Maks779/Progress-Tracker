@@ -3,13 +3,23 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from itertools import groupby
+from operator import attrgetter
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.sessions.models import Session, StrengthEntry, StrengthSet
-from app.sessions.records import RECORD_TYPES, LoggedSet, Record, bests, new_records
+from app.sessions.records import (
+    RECORD_TYPES,
+    LoggedSet,
+    Record,
+    bests,
+    new_records,
+    record_counts,
+)
 from app.sessions.schemas import LastSets, RecordOut, StrengthSetOut
 
 
@@ -65,21 +75,76 @@ def record_out(exercise_id: UUID, record: Record) -> RecordOut:
     )
 
 
-def session_records(history: History, session_id: UUID, started_at: datetime) -> list[RecordOut]:
+async def _earlier_candidates(
+    db: AsyncSession, user_id: UUID, session: Session, exercise_ids: set[UUID]
+) -> dict[UUID, list[LoggedSet]]:
+    """Per exercise and rep count, the heaviest working set of the sessions before this one.
+
+    Every record score grows with the weight at a fixed rep count, so these few sets hold the
+    best earlier value of each record type: no need to read the whole history.
+    """
+    query = (
+        select(
+            StrengthEntry.exercise_id,
+            StrengthSet.weight_kg,
+            StrengthSet.reps,
+            Session.id,
+            Session.local_date,
+        )
+        .ext(distinct_on(StrengthEntry.exercise_id, StrengthSet.reps))
+        .join(StrengthEntry, StrengthEntry.id == StrengthSet.strength_entry_id)
+        .join(Session, Session.id == StrengthEntry.session_id)
+        .where(
+            Session.user_id == user_id,
+            Session.deleted_at.is_(None),
+            StrengthSet.kind == "working",
+            StrengthEntry.exercise_id.in_(exercise_ids),
+            tuple_(Session.started_at, Session.id) < tuple_(session.started_at, session.id),
+        )
+        .order_by(
+            StrengthEntry.exercise_id,
+            StrengthSet.reps,
+            StrengthSet.weight_kg.desc().nulls_last(),
+            Session.started_at,
+            Session.id,
+        )
+    )
+    candidates: dict[UUID, list[LoggedSet]] = defaultdict(list)
+    for exercise_id, weight, reps, session_id, local_date in await db.execute(query):
+        candidates[exercise_id].append(LoggedSet(weight, reps, session_id, local_date))
+    return candidates
+
+
+async def session_records(db: AsyncSession, user_id: UUID, session: Session) -> list[RecordOut]:
     """Records a session set, compared with every earlier session (back-dated ones included)."""
-    order = (started_at, session_id)
-    result = []
-    for exercise_id, sets in history.items():
-        current = [timed.logged for timed in sets if timed.logged.session_id == session_id]
-        if not current:
-            continue
-        earlier = [
-            timed.logged
-            for timed in sets
-            if timed.order < order and timed.logged.session_id != session_id
+    current: dict[UUID, list[LoggedSet]] = defaultdict(list)
+    for entry in session.strength_entries:
+        for s in entry.sets:
+            if s.kind == "working":
+                logged = LoggedSet(s.weight_kg, s.reps, session.id, session.local_date)
+                current[entry.exercise_id].append(logged)
+    if not current:
+        return []
+    earlier = await _earlier_candidates(db, user_id, session, set(current))
+    return [
+        record_out(exercise_id, record)
+        for exercise_id, sets in current.items()
+        for record in new_records(earlier.get(exercise_id, []), sets)
+    ]
+
+
+def records_per_session(history: History) -> dict[UUID, int]:
+    """How many records every session set, for all sessions at once (the export)."""
+    counts: dict[UUID, int] = defaultdict(int)
+    for sets in history.values():
+        sessions = [
+            (order, [timed.logged for timed in group])
+            for order, group in groupby(sets, key=attrgetter("order"))
         ]
-        result.extend(record_out(exercise_id, record) for record in new_records(earlier, current))
-    return result
+        found = record_counts(logged for _, logged in sessions)
+        for ((_, session_id), _), count in zip(sessions, found, strict=True):
+            counts[session_id] += count
+    return counts
 
 
 def exercise_bests(history: History, exercise_id: UUID) -> dict[str, RecordOut]:

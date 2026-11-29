@@ -1,10 +1,12 @@
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
+from fastapi.responses import StreamingResponse
 
 from app.auth.dependencies import CurrentAuth, CurrentUser
 from app.auth.router import clear_refresh_cookie
 from app.database import DbSession
 from app.exports import service as exports
 from app.exports.service import Export
+from app.limits import ExportTurn, count_write
 from app.rate_limit import RateLimiter
 from app.users import service
 from app.users.models import UserAccount
@@ -20,7 +22,12 @@ async def read_me(user: CurrentUser) -> UserAccount:
     return user
 
 
-@router.patch("", response_model=Me, summary="Update profile and settings")
+@router.patch(
+    "",
+    response_model=Me,
+    summary="Update profile and settings",
+    dependencies=[Depends(count_write)],
+)
 async def update_me(data: MeUpdate, user: CurrentUser, db: DbSession) -> UserAccount:
     return await service.update_me(db, user, data)
 
@@ -42,10 +49,9 @@ async def delete_account(data: AccountDeletion, user: CurrentUser, db: DbSession
 
 
 @router.get("/export.json", response_model=Export, summary="Export everything as JSON")
-async def export_json(user: CurrentUser, db: DbSession) -> Response:
-    export = await exports.export_json(db, user)
-    return Response(
-        export.model_dump_json(indent=2),
+async def export_json(user: CurrentUser, db: DbSession, _: ExportTurn) -> Response:
+    return StreamingResponse(
+        await exports.export_json(db, user),
         media_type="application/json",
         headers={"Content-Disposition": 'attachment; filename="ember-export.json"'},
     )

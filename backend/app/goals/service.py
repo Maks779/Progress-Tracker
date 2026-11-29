@@ -1,13 +1,15 @@
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from itertools import accumulate
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock
+from app import clock, limits
 from app.books.models import Book
 from app.database import take_turns
 from app.errors import conflict, field_error
@@ -15,7 +17,7 @@ from app.goals import rules
 from app.goals.models import Goal, GoalTarget
 from app.goals.schemas import GoalCreate, GoalOut, GoalProgressOut, GoalUpdate
 from app.ownership import get_owned
-from app.sessions.models import ReadingEntry, Session
+from app.sessions.models import CardioEntry, GeneralEntry, ReadingEntry, Session
 from app.sessions.reading import reading_rows
 from app.trackers.models import Tracker
 from app.users.models import UserAccount
@@ -46,72 +48,94 @@ def allowed_metrics(tracker: Tracker, kind: str) -> set[str]:
     return CUMULATIVE_METRICS[tracker.type]
 
 
-@dataclass(frozen=True)
-class Fact:
-    local_date: date
-    values: dict[str, int]
+DAILY_METRICS = ("sessions", "distance", "duration", "pages", "count")
 
 
 @dataclass(frozen=True)
 class TrackerHistory:
-    facts: list[Fact]
+    """Daily totals of one tracker, added up in advance: any date range costs two lookups."""
+
+    days: list[date]
+    running: dict[str, list[int]]
     finished_books: list[date]
+
+    @classmethod
+    def of(cls, daily: dict[date, dict[str, int]], finished_books: list[date]) -> "TrackerHistory":
+        days = sorted(daily)
+        running = {
+            metric: list(accumulate((daily[day][metric] for day in days), initial=0))
+            for metric in DAILY_METRICS
+        }
+        return cls(days, running, sorted(finished_books))
 
     def total(self, metric: str, start: date, end: date) -> Decimal:
         if metric == "books":
-            return Decimal(sum(1 for day in self.finished_books if start <= day <= end))
-        return Decimal(
-            sum(fact.values[metric] for fact in self.facts if start <= fact.local_date <= end)
-        )
+            finished = self.finished_books
+            return Decimal(bisect_right(finished, end) - bisect_left(finished, start))
+        sums = self.running[metric]
+        return Decimal(sums[bisect_right(self.days, end)] - sums[bisect_left(self.days, start)])
+
+
+def _empty_day() -> dict[str, int]:
+    return dict.fromkeys(DAILY_METRICS, 0)
 
 
 async def tracker_histories(
     db: AsyncSession, user_id: UUID, tracker_ids: set[UUID]
 ) -> dict[UUID, TrackerHistory]:
-    """Per-session metric values and book finish dates of the given trackers."""
+    """Daily metric totals and book finish dates of the given trackers, summed by the database."""
     if not tracker_ids:
         return {}
-    pages = {row.session_id: row.pages_read for row in await reading_rows(db, user_id)}
-    sessions = await db.scalars(
-        select(Session).where(
-            Session.user_id == user_id,
-            Session.deleted_at.is_(None),
-            Session.tracker_id.in_(tracker_ids),
-        )
+    daily: dict[UUID, dict[date, dict[str, int]]] = defaultdict(lambda: defaultdict(_empty_day))
+    in_trackers = (
+        Session.user_id == user_id,
+        Session.deleted_at.is_(None),
+        Session.tracker_id.in_(tracker_ids),
     )
-    facts: dict[UUID, list[Fact]] = defaultdict(list)
-    for session in sessions:
-        cardio, general = session.cardio_entry, session.general_entry
-        facts[session.tracker_id].append(
-            Fact(
-                session.local_date,
-                {
-                    "sessions": 1,
-                    "distance": (cardio.distance_m or 0) if cardio else 0,
-                    "duration": session.duration_s or 0,
-                    "pages": pages.get(session.id, 0),
-                    "count": general.count if general else 0,
-                },
-            )
+    totals = await db.execute(
+        select(
+            Session.tracker_id,
+            Session.local_date,
+            func.count(),
+            func.coalesce(func.sum(CardioEntry.distance_m), 0),
+            func.coalesce(func.sum(Session.duration_s), 0),
+            func.coalesce(func.sum(GeneralEntry.count), 0),
         )
+        .outerjoin(CardioEntry, CardioEntry.session_id == Session.id)
+        .outerjoin(GeneralEntry, GeneralEntry.session_id == Session.id)
+        .where(*in_trackers)
+        .group_by(Session.tracker_id, Session.local_date)
+    )
+    for tracker_id, day, sessions, distance, duration, count in totals:
+        daily[tracker_id][day].update(
+            sessions=sessions, distance=distance, duration=duration, count=count
+        )
+    books_read = set(
+        (
+            await db.scalars(
+                select(ReadingEntry.book_id)
+                .distinct()
+                .join(Session, Session.id == ReadingEntry.session_id)
+                .where(*in_trackers)
+            )
+        ).all()
+    )
+    if books_read:
+        for row in await reading_rows(db, user_id, books_read):
+            if row.tracker_id in tracker_ids:
+                daily[row.tracker_id][row.local_date]["pages"] += row.pages_read
     finished = await db.execute(
         select(Session.tracker_id, Book.id, Book.finished_date)
         .distinct()
         .join(ReadingEntry, ReadingEntry.session_id == Session.id)
         .join(Book, Book.id == ReadingEntry.book_id)
-        .where(
-            Session.user_id == user_id,
-            Session.deleted_at.is_(None),
-            Session.tracker_id.in_(tracker_ids),
-            Book.deleted_at.is_(None),
-            Book.finished_date.is_not(None),
-        )
+        .where(*in_trackers, Book.deleted_at.is_(None), Book.finished_date.is_not(None))
     )
     books: dict[UUID, list[date]] = defaultdict(list)
     for tracker_id, _, finished_date in finished:
         books[tracker_id].append(finished_date)
     return {
-        tracker_id: TrackerHistory(facts.get(tracker_id, []), books.get(tracker_id, []))
+        tracker_id: TrackerHistory.of(daily.get(tracker_id, {}), books.get(tracker_id, []))
         for tracker_id in tracker_ids
     }
 
@@ -218,6 +242,7 @@ async def create_goal(db: AsyncSession, user: UserAccount, data: GoalCreate) -> 
     if data.metric not in allowed_metrics(tracker, data.kind):
         raise field_error("metric", "not_allowed", f"Not available for this {tracker.type} goal.")
     await take_turns(db, tracker.id)
+    await limits.ensure_room(db, Goal, user.id, limits.GOALS, "goals")
     if data.kind != "cumulative":
         duplicate = await db.scalar(
             select(Goal.id).where(

@@ -24,9 +24,19 @@
  * - Sign up, password reset requests and reset links: 20 per 15 minutes per IP address;
  *   reset requests also 5 per 15 minutes per email.
  * - Password checks on `/me/password` and `/me/delete`: 5 per 15 minutes per account.
+ * - Changes (`POST`, `PUT`, `PATCH` and `DELETE`): 300 per 15 minutes per account.
+ *   Sign-in requests (`/auth`), password changes and account deletion are not counted, so an
+ *   account can always be deleted.
+ * - Exports (`/me/export.json`, `/trackers/{tracker_id}/export.csv`): 10 per 15
+ *   minutes per account, and at most 2 at once on the server.
  * - IPv6 addresses count per /64 network.
  *
  * Over a limit the API answers `429` with `Retry-After`.
+ *
+ * An account holds at most 100 trackers, 500 goals,
+ * 500 custom exercises, 2,000 books, 20,000 sessions and
+ * 100,000 strength sets, deleted ones included. Creating more answers `409` with the
+ * code `limit_reached`.
  *
  * ## Conventions
  *

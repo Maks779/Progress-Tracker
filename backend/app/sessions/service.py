@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock
+from app import clock, limits
 from app.books.models import Book
 from app.database import take_turns
 from app.errors import AppError, field_error, not_found
@@ -14,7 +14,7 @@ from app.goals.service import goals_for_tracker
 from app.ownership import get_owned
 from app.pagination import decode_cursor, encode_cursor
 from app.sessions import rules
-from app.sessions.history import session_records, strength_history
+from app.sessions.history import session_records
 from app.sessions.models import (
     CardioEntry,
     GeneralEntry,
@@ -23,7 +23,7 @@ from app.sessions.models import (
     StrengthEntry,
     StrengthSet,
 )
-from app.sessions.reading import ReadingRow, reading_rows, refresh_finished
+from app.sessions.reading import ReadingRow, pages_by_session, reading_rows, refresh_finished
 from app.sessions.schemas import (
     CardioIn,
     GeneralIn,
@@ -264,10 +264,6 @@ def headline_for(session: Session, tracker: Tracker, pages_read: int | None) -> 
     return Headline(metric="duration_s", value=session.duration_s or 0)
 
 
-async def _pages_by_session(db: AsyncSession, user_id: UUID) -> dict[UUID, int]:
-    return {row.session_id: row.pages_read for row in await reading_rows(db, user_id)}
-
-
 def session_out(
     session: Session, tracker: Tracker, pages_read: int | None, record_count: int
 ) -> SessionOut:
@@ -318,12 +314,9 @@ def session_out(
 
 async def describe(db: AsyncSession, user: UserAccount, session: Session) -> SessionSaved:
     tracker = await db.get(Tracker, session.tracker_id)
-    pages = (await _pages_by_session(db, user.id)).get(session.id)
-    records = []
-    if session.strength_entries:
-        exercise_ids = {entry.exercise_id for entry in session.strength_entries}
-        history = await strength_history(db, user.id, exercise_ids)
-        records = session_records(history, session.id, session.started_at)
+    book = {session.reading_entry.book_id} if session.reading_entry else set()
+    pages = (await pages_by_session(db, user.id, book)).get(session.id)
+    records = await session_records(db, user.id, session)
     return SessionSaved(
         session=session_out(session, tracker, pages, len(records)),
         new_records=records,
@@ -346,6 +339,11 @@ async def put_session(
         await _check_strength(db, user, session_id, data)
     if data.reading is not None:
         await _check_reading(db, user, session_id, data.started_at, data.reading)
+    if existing is None:
+        await limits.ensure_room(db, Session, user.id, limits.SESSIONS, "sessions")
+    if data.strength is not None:
+        new_sets = sum(len(entry.sets) for entry in data.strength.exercises)
+        await limits.ensure_room_for_sets(db, user.id, session_id, new_sets)
 
     touched_books = {data.reading.book_id} if data.reading else set()
     if existing is None:
@@ -441,8 +439,8 @@ async def list_sessions(
         )
     rows = (await db.execute(query)).all()
     page, more = rows[:limit], len(rows) > limit
-    pages = await _pages_by_session(db, user.id)
     book_ids = {s.reading_entry.book_id for s, _ in page if s.reading_entry is not None}
+    pages = await pages_by_session(db, user.id, book_ids)
     titles = {}
     if book_ids:
         books = await db.scalars(select(Book).where(Book.id.in_(book_ids)))

@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock
+from app import clock, limits
 from app.database import take_turns
 from app.errors import AppError, not_found
 from app.exercises.models import Exercise
@@ -80,6 +80,7 @@ async def put_custom(
     exercise = await db.get(Exercise, exercise_id)
     created = exercise is None
     if created:
+        await limits.ensure_room(db, Exercise, user_id, limits.EXERCISES, "custom exercises")
         exercise = Exercise(id=exercise_id, user_id=user_id, **data.model_dump())
         db.add(exercise)
     elif exercise.user_id is None:

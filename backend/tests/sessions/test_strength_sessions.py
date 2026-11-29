@@ -1,10 +1,14 @@
-from uuid import uuid4
+import random
+from datetime import datetime
+from uuid import UUID, uuid4
 
 import pytest
 
 from app.exercises.catalog import builtin_id
+from app.sessions.history import strength_history
 from tests.helpers import Api, auth_headers, create_tracker
 from tests.sessions.conftest import entry, sets, strength
+from tests.sessions.test_records import records_the_slow_way
 
 pytestmark = pytest.mark.anyio
 
@@ -241,3 +245,30 @@ async def test_sessions_of_other_users_are_not_found(api: Api, gym: dict):
     read = await api.client.get(f"/api/v1/sessions/{session_id}", headers=stranger)
 
     assert taken.status_code == read.status_code == 404
+
+
+async def test_records_from_earlier_candidates_match_the_whole_history(api: Api, gym: dict, db):
+    rng = random.Random(37)
+    for _ in range(16):
+        entries = []
+        for position, key in enumerate(rng.sample(["squat", "bench_press", "deadlift"], 2)):
+            set_list = [
+                {
+                    "position": number,
+                    "weight_kg": rng.choice(["40", "60", "60", "62.5", "80", None]),
+                    "reps": rng.choice([1, 3, 5, 5, 8, 10, 12]),
+                    "kind": "warmup" if rng.random() < 0.15 else "working",
+                }
+                for number in range(rng.randint(1, 4))
+            ]
+            entries.append(entry(key, set_list, position=position))
+        await api.put(strength(gym["id"], entries, days_ago=rng.randint(0, 6)))
+    me = await api.get("/me")
+    whole = await strength_history(db, UUID(me["id"]))
+    page = await api.get("/sessions?limit=100")
+
+    for item in page["items"]:
+        detail = await api.get(f"/sessions/{item['id']}")
+        started_at = datetime.fromisoformat(detail["started_at"])
+        expected = records_the_slow_way(whole, UUID(item["id"]), started_at)
+        assert detail["record_count"] == expected, item["id"]

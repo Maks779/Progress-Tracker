@@ -1,15 +1,17 @@
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 
+from app import limits
 from app.auth.router import router as auth_router
 from app.books.router import router as books_router
 from app.config import get_settings
 from app.errors import problem_docs, register_error_handlers, use_problem_media_type
 from app.exercises.router import router as exercises_router
 from app.goals.router import router as goals_router
+from app.limits import count_write
 from app.security_headers import SecurityHeaders
 from app.sessions.router import records_router
 from app.sessions.router import router as sessions_router
@@ -18,7 +20,7 @@ from app.system.router import router as system_router
 from app.trackers.router import router as trackers_router
 from app.users.router import router as users_router
 
-DESCRIPTION = """
+DESCRIPTION = f"""
 REST API of **Ember**, a personal progress tracker for workouts, reading and habits.
 
 ## Authentication
@@ -40,9 +42,19 @@ REST API of **Ember**, a personal progress tracker for workouts, reading and hab
 - Sign up, password reset requests and reset links: 20 per 15 minutes per IP address;
   reset requests also 5 per 15 minutes per email.
 - Password checks on `/me/password` and `/me/delete`: 5 per 15 minutes per account.
+- Changes (`POST`, `PUT`, `PATCH` and `DELETE`): {limits.WRITES} per 15 minutes per account.
+  Sign-in requests (`/auth`), password changes and account deletion are not counted, so an
+  account can always be deleted.
+- Exports (`/me/export.json`, `/trackers/{{tracker_id}}/export.csv`): {limits.EXPORTS} per 15
+  minutes per account, and at most {limits.EXPORTS_AT_ONCE} at once on the server.
 - IPv6 addresses count per /64 network.
 
 Over a limit the API answers `429` with `Retry-After`.
+
+An account holds at most {limits.TRACKERS} trackers, {limits.GOALS} goals,
+{limits.EXERCISES} custom exercises, {limits.BOOKS:,} books, {limits.SESSIONS:,} sessions and
+{limits.SETS:,} strength sets, deleted ones included. Creating more answers `409` with the
+code `limit_reached`.
 
 ## Conventions
 
@@ -68,9 +80,7 @@ TAGS = [
     {"name": "stats", "description": "Data for Home, History and Progress."},
 ]
 
-ROUTERS = (
-    auth_router,
-    users_router,
+DATA_ROUTERS = (
     trackers_router,
     exercises_router,
     books_router,
@@ -108,8 +118,15 @@ def create_app() -> FastAPI:
     register_error_handlers(app)
 
     app.include_router(system_router, prefix="/api/v1")
-    for router in ROUTERS:
-        app.include_router(router, prefix="/api/v1", responses=problem_docs(401, 404, 422))
+    app.include_router(auth_router, prefix="/api/v1", responses=problem_docs(401, 404, 422))
+    app.include_router(users_router, prefix="/api/v1", responses=problem_docs(401, 404, 422, 429))
+    for router in DATA_ROUTERS:
+        app.include_router(
+            router,
+            prefix="/api/v1",
+            responses=problem_docs(401, 404, 422, 429),
+            dependencies=[Depends(count_write)],
+        )
 
     def openapi() -> dict[str, Any]:
         if app.openapi_schema is None:
