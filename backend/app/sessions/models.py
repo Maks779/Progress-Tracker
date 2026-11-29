@@ -19,7 +19,9 @@ class Session(TimestampMixin, SoftDeleteMixin, Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
-    user_id: Mapped[UUID] = mapped_column(ForeignKey("user_account.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("user_account.id", ondelete="CASCADE"), index=True
+    )
     tracker_id: Mapped[UUID] = mapped_column(ForeignKey("tracker.id", ondelete="CASCADE"))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     local_date: Mapped[date]

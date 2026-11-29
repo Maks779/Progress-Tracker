@@ -24,9 +24,19 @@
  * - Sign up, password reset requests and reset links: 20 per 15 minutes per IP address;
  *   reset requests also 5 per 15 minutes per email.
  * - Password checks on `/me/password` and `/me/delete`: 5 per 15 minutes per account.
+ * - Changes (`POST`, `PUT`, `PATCH` and `DELETE`): 300 per 15 minutes per account.
+ *   Sign-in requests (`/auth`), password changes and account deletion are not counted, so an
+ *   account can always be deleted.
+ * - Exports (`/me/export.json`, `/trackers/{tracker_id}/export.csv`): 10 per 15
+ *   minutes per account, and at most 2 at once on the server.
  * - IPv6 addresses count per /64 network.
  *
  * Over a limit the API answers `429` with `Retry-After`.
+ *
+ * An account holds at most 100 trackers, 500 goals,
+ * 500 custom exercises, 2,000 books, 20,000 sessions and
+ * 100,000 strength sets, deleted ones included. Creating more answers `409` with the
+ * code `limit_reached`.
  *
  * ## Conventions
  *
@@ -111,10 +121,15 @@ export type listSessionsResponse422 = {
   status: 422
 }
 
+export type listSessionsResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type listSessionsResponseSuccess = (listSessionsResponse200) & {
   headers: Headers;
 };
-export type listSessionsResponseError = (listSessionsResponse401 | listSessionsResponse404 | listSessionsResponse422) & {
+export type listSessionsResponseError = (listSessionsResponse401 | listSessionsResponse404 | listSessionsResponse422 | listSessionsResponse429) & {
   headers: Headers;
 };
 
@@ -247,10 +262,15 @@ export type getSessionResponse422 = {
   status: 422
 }
 
+export type getSessionResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type getSessionResponseSuccess = (getSessionResponse200) & {
   headers: Headers;
 };
-export type getSessionResponseError = (getSessionResponse401 | getSessionResponse404 | getSessionResponse422) & {
+export type getSessionResponseError = (getSessionResponse401 | getSessionResponse404 | getSessionResponse422 | getSessionResponse429) & {
   headers: Headers;
 };
 
@@ -381,10 +401,15 @@ export type putSessionResponse422 = {
   status: 422
 }
 
+export type putSessionResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type putSessionResponseSuccess = (putSessionResponse200 | putSessionResponse201) & {
   headers: Headers;
 };
-export type putSessionResponseError = (putSessionResponse401 | putSessionResponse404 | putSessionResponse422) & {
+export type putSessionResponseError = (putSessionResponse401 | putSessionResponse404 | putSessionResponse422 | putSessionResponse429) & {
   headers: Headers;
 };
 
@@ -496,10 +521,15 @@ export type deleteSessionResponse422 = {
   status: 422
 }
 
+export type deleteSessionResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type deleteSessionResponseSuccess = (deleteSessionResponse204) & {
   headers: Headers;
 };
-export type deleteSessionResponseError = (deleteSessionResponse401 | deleteSessionResponse404 | deleteSessionResponse422) & {
+export type deleteSessionResponseError = (deleteSessionResponse401 | deleteSessionResponse404 | deleteSessionResponse422 | deleteSessionResponse429) & {
   headers: Headers;
 };
 
@@ -596,10 +626,15 @@ export type restoreSessionResponse422 = {
   status: 422
 }
 
+export type restoreSessionResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type restoreSessionResponseSuccess = (restoreSessionResponse200) & {
   headers: Headers;
 };
-export type restoreSessionResponseError = (restoreSessionResponse401 | restoreSessionResponse404 | restoreSessionResponse422) & {
+export type restoreSessionResponseError = (restoreSessionResponse401 | restoreSessionResponse404 | restoreSessionResponse422 | restoreSessionResponse429) & {
   headers: Headers;
 };
 

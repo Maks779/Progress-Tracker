@@ -24,9 +24,19 @@
  * - Sign up, password reset requests and reset links: 20 per 15 minutes per IP address;
  *   reset requests also 5 per 15 minutes per email.
  * - Password checks on `/me/password` and `/me/delete`: 5 per 15 minutes per account.
+ * - Changes (`POST`, `PUT`, `PATCH` and `DELETE`): 300 per 15 minutes per account.
+ *   Sign-in requests (`/auth`), password changes and account deletion are not counted, so an
+ *   account can always be deleted.
+ * - Exports (`/me/export.json`, `/trackers/{tracker_id}/export.csv`): 10 per 15
+ *   minutes per account, and at most 2 at once on the server.
  * - IPv6 addresses count per /64 network.
  *
  * Over a limit the API answers `429` with `Retry-After`.
+ *
+ * An account holds at most 100 trackers, 500 goals,
+ * 500 custom exercises, 2,000 books, 20,000 sessions and
+ * 100,000 strength sets, deleted ones included. Creating more answers `409` with the
+ * code `limit_reached`.
  *
  * ## Conventions
  *
@@ -115,10 +125,15 @@ export type listExercisesResponse422 = {
   status: 422
 }
 
+export type listExercisesResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type listExercisesResponseSuccess = (listExercisesResponse200) & {
   headers: Headers;
 };
-export type listExercisesResponseError = (listExercisesResponse401 | listExercisesResponse404 | listExercisesResponse422) & {
+export type listExercisesResponseError = (listExercisesResponse401 | listExercisesResponse404 | listExercisesResponse422 | listExercisesResponse429) & {
   headers: Headers;
 };
 
@@ -249,10 +264,15 @@ export type putExerciseResponse422 = {
   status: 422
 }
 
+export type putExerciseResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type putExerciseResponseSuccess = (putExerciseResponse200 | putExerciseResponse201) & {
   headers: Headers;
 };
-export type putExerciseResponseError = (putExerciseResponse401 | putExerciseResponse404 | putExerciseResponse422) & {
+export type putExerciseResponseError = (putExerciseResponse401 | putExerciseResponse404 | putExerciseResponse422 | putExerciseResponse429) & {
   headers: Headers;
 };
 
@@ -364,10 +384,15 @@ export type deleteExerciseResponse422 = {
   status: 422
 }
 
+export type deleteExerciseResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type deleteExerciseResponseSuccess = (deleteExerciseResponse204) & {
   headers: Headers;
 };
-export type deleteExerciseResponseError = (deleteExerciseResponse401 | deleteExerciseResponse404 | deleteExerciseResponse422) & {
+export type deleteExerciseResponseError = (deleteExerciseResponse401 | deleteExerciseResponse404 | deleteExerciseResponse422 | deleteExerciseResponse429) & {
   headers: Headers;
 };
 
@@ -464,10 +489,15 @@ export type lastSetsResponse422 = {
   status: 422
 }
 
+export type lastSetsResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type lastSetsResponseSuccess = (lastSetsResponse200) & {
   headers: Headers;
 };
-export type lastSetsResponseError = (lastSetsResponse401 | lastSetsResponse404 | lastSetsResponse422) & {
+export type lastSetsResponseError = (lastSetsResponse401 | lastSetsResponse404 | lastSetsResponse422 | lastSetsResponse429) & {
   headers: Headers;
 };
 
@@ -593,10 +623,15 @@ export type exerciseRecordsResponse422 = {
   status: 422
 }
 
+export type exerciseRecordsResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type exerciseRecordsResponseSuccess = (exerciseRecordsResponse200) & {
   headers: Headers;
 };
-export type exerciseRecordsResponseError = (exerciseRecordsResponse401 | exerciseRecordsResponse404 | exerciseRecordsResponse422) & {
+export type exerciseRecordsResponseError = (exerciseRecordsResponse401 | exerciseRecordsResponse404 | exerciseRecordsResponse422 | exerciseRecordsResponse429) & {
   headers: Headers;
 };
 
@@ -722,10 +757,15 @@ export type exerciseProgressResponse422 = {
   status: 422
 }
 
+export type exerciseProgressResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type exerciseProgressResponseSuccess = (exerciseProgressResponse200) & {
   headers: Headers;
 };
-export type exerciseProgressResponseError = (exerciseProgressResponse401 | exerciseProgressResponse404 | exerciseProgressResponse422) & {
+export type exerciseProgressResponseError = (exerciseProgressResponse401 | exerciseProgressResponse404 | exerciseProgressResponse422 | exerciseProgressResponse429) & {
   headers: Headers;
 };
 
@@ -866,10 +906,15 @@ export type listRecordsResponse422 = {
   status: 422
 }
 
+export type listRecordsResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type listRecordsResponseSuccess = (listRecordsResponse200) & {
   headers: Headers;
 };
-export type listRecordsResponseError = (listRecordsResponse401 | listRecordsResponse404 | listRecordsResponse422) & {
+export type listRecordsResponseError = (listRecordsResponse401 | listRecordsResponse404 | listRecordsResponse422 | listRecordsResponse429) & {
   headers: Headers;
 };
 

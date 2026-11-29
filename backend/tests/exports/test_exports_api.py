@@ -245,3 +245,60 @@ async def test_csv_of_a_foreign_tracker_is_not_found(api: Api, gym: dict):
     response = await api.client.get(f"/api/v1/trackers/{gym['id']}/export.csv", headers=stranger)
 
     assert response.status_code == 404
+
+
+async def log_a_mixed_history(api: Api, gym: dict) -> tuple[dict, dict]:
+    reading = await create_tracker(api.client, api.headers, "reading")
+    book_id = str(uuid4())
+    await api.client.put(
+        f"/api/v1/books/{book_id}",
+        json={"title": "Atomic Habits", "total_pages": 320},
+        headers=api.headers,
+    )
+    for days_ago, weight in ((6, "60"), (4, "62.5"), (2, "65"), (0, "67.5")):
+        squat = entry("squat", sets((weight, 5), (weight, 5)), position=1)
+        bench = entry("bench_press", sets(("50", 8)))
+        await api.put(strength(gym["id"], [bench, squat], days_ago))
+    for days_ago, page in ((5, 40), (3, 90), (1, 120)):
+        body = {
+            "tracker_id": reading["id"],
+            **at(days_ago, hour=21),
+            "duration_s": 1200,
+            "reading": {"book_id": book_id, "end_page": page},
+        }
+        await api.put(body)
+    return gym, reading
+
+
+async def test_exports_in_small_batches_are_the_same_files(api: Api, gym: dict, monkeypatch):
+    gym, reading = await log_a_mixed_history(api, gym)
+    paths = [
+        "/api/v1/me/export.json",
+        f"/api/v1/trackers/{gym['id']}/export.csv",
+        f"/api/v1/trackers/{reading['id']}/export.csv",
+    ]
+    whole = [(await api.client.get(path, headers=api.headers)).text for path in paths]
+
+    monkeypatch.setattr(export_service, "BATCH_SESSIONS", 2)
+    monkeypatch.setattr(export_service, "BATCH_SETS", 3)
+    batched = [(await api.client.get(path, headers=api.headers)).text for path in paths]
+
+    assert batched == whole
+    assert len(export_service.Export.model_validate_json(whole[0]).sessions) == 7
+    assert len(parse_csv(whole[1])) == 12
+    assert [row["pages_read"] for row in parse_csv(whole[2])] == ["40", "50", "30"]
+
+
+async def test_the_json_export_is_exactly_the_pretty_printed_model(api: Api, gym: dict):
+    await log_a_mixed_history(api, gym)
+
+    text = (await api.client.get("/api/v1/me/export.json", headers=api.headers)).text
+
+    assert export_service.Export.model_validate_json(text).model_dump_json(indent=2) == text
+
+
+async def test_an_account_without_sessions_exports_an_empty_list(api: Api):
+    text = (await api.client.get("/api/v1/me/export.json", headers=api.headers)).text
+
+    assert '"sessions": []' in text
+    assert export_service.Export.model_validate_json(text).model_dump_json(indent=2) == text

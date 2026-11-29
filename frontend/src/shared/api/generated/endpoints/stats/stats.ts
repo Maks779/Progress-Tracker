@@ -24,9 +24,19 @@
  * - Sign up, password reset requests and reset links: 20 per 15 minutes per IP address;
  *   reset requests also 5 per 15 minutes per email.
  * - Password checks on `/me/password` and `/me/delete`: 5 per 15 minutes per account.
+ * - Changes (`POST`, `PUT`, `PATCH` and `DELETE`): 300 per 15 minutes per account.
+ *   Sign-in requests (`/auth`), password changes and account deletion are not counted, so an
+ *   account can always be deleted.
+ * - Exports (`/me/export.json`, `/trackers/{tracker_id}/export.csv`): 10 per 15
+ *   minutes per account, and at most 2 at once on the server.
  * - IPv6 addresses count per /64 network.
  *
  * Over a limit the API answers `429` with `Retry-After`.
+ *
+ * An account holds at most 100 trackers, 500 goals,
+ * 500 custom exercises, 2,000 books, 20,000 sessions and
+ * 100,000 strength sets, deleted ones included. Creating more answers `409` with the
+ * code `limit_reached`.
  *
  * ## Conventions
  *
@@ -107,10 +117,15 @@ export type homeResponse422 = {
   status: 422
 }
 
+export type homeResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type homeResponseSuccess = (homeResponse200) & {
   headers: Headers;
 };
-export type homeResponseError = (homeResponse401 | homeResponse404 | homeResponse422) & {
+export type homeResponseError = (homeResponse401 | homeResponse404 | homeResponse422 | homeResponse429) & {
   headers: Headers;
 };
 
@@ -236,10 +251,15 @@ export type calendarResponse422 = {
   status: 422
 }
 
+export type calendarResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type calendarResponseSuccess = (calendarResponse200) & {
   headers: Headers;
 };
-export type calendarResponseError = (calendarResponse401 | calendarResponse404 | calendarResponse422) & {
+export type calendarResponseError = (calendarResponse401 | calendarResponse404 | calendarResponse422 | calendarResponse429) & {
   headers: Headers;
 };
 
@@ -372,10 +392,15 @@ export type progressResponse422 = {
   status: 422
 }
 
+export type progressResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type progressResponseSuccess = (progressResponse200) & {
   headers: Headers;
 };
-export type progressResponseError = (progressResponse401 | progressResponse404 | progressResponse422) & {
+export type progressResponseError = (progressResponse401 | progressResponse404 | progressResponse422 | progressResponse429) & {
   headers: Headers;
 };
 

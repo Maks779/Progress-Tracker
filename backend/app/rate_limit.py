@@ -12,7 +12,7 @@ from app.errors import AppError
 SWEEP_EVERY = 1000
 PROXY_SECRET_HEADER = "x-proxy-secret"
 
-_registry: list["RateLimiter"] = []
+_registry: list["RateLimiter | Places"] = []
 
 
 class RateLimiter:
@@ -65,6 +65,34 @@ class RateLimiter:
 
     def __len__(self) -> int:
         return len(self._hits)
+
+
+class Places:
+    """A fixed number of places for work that holds memory and a database connection a while.
+
+    Taking a place when all are taken answers 429 at once, so nothing queues up waiting.
+    """
+
+    def __init__(self, size: int, retry_after_seconds: int) -> None:
+        self.size = size
+        self.retry_after_seconds = retry_after_seconds
+        self.taken = 0
+        _registry.append(self)
+
+    def take(self) -> None:
+        if self.taken >= self.size:
+            raise AppError(
+                429,
+                detail="The server is busy with other exports. Try again in a moment.",
+                headers={"Retry-After": str(self.retry_after_seconds)},
+            )
+        self.taken += 1
+
+    def give_back(self) -> None:
+        self.taken = max(self.taken - 1, 0)
+
+    def reset(self) -> None:
+        self.taken = 0
 
 
 def reset_all() -> None:

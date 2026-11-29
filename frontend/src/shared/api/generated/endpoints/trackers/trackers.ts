@@ -24,9 +24,19 @@
  * - Sign up, password reset requests and reset links: 20 per 15 minutes per IP address;
  *   reset requests also 5 per 15 minutes per email.
  * - Password checks on `/me/password` and `/me/delete`: 5 per 15 minutes per account.
+ * - Changes (`POST`, `PUT`, `PATCH` and `DELETE`): 300 per 15 minutes per account.
+ *   Sign-in requests (`/auth`), password changes and account deletion are not counted, so an
+ *   account can always be deleted.
+ * - Exports (`/me/export.json`, `/trackers/{tracker_id}/export.csv`): 10 per 15
+ *   minutes per account, and at most 2 at once on the server.
  * - IPv6 addresses count per /64 network.
  *
  * Over a limit the API answers `429` with `Retry-After`.
+ *
+ * An account holds at most 100 trackers, 500 goals,
+ * 500 custom exercises, 2,000 books, 20,000 sessions and
+ * 100,000 strength sets, deleted ones included. Creating more answers `409` with the
+ * code `limit_reached`.
  *
  * ## Conventions
  *
@@ -111,10 +121,15 @@ export type listTrackersResponse422 = {
   status: 422
 }
 
+export type listTrackersResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type listTrackersResponseSuccess = (listTrackersResponse200) & {
   headers: Headers;
 };
-export type listTrackersResponseError = (listTrackersResponse401 | listTrackersResponse404 | listTrackersResponse422) & {
+export type listTrackersResponseError = (listTrackersResponse401 | listTrackersResponse404 | listTrackersResponse422 | listTrackersResponse429) & {
   headers: Headers;
 };
 
@@ -247,10 +262,15 @@ export type createTrackerResponse422 = {
   status: 422
 }
 
+export type createTrackerResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type createTrackerResponseSuccess = (createTrackerResponse201) & {
   headers: Headers;
 };
-export type createTrackerResponseError = (createTrackerResponse401 | createTrackerResponse404 | createTrackerResponse422) & {
+export type createTrackerResponseError = (createTrackerResponse401 | createTrackerResponse404 | createTrackerResponse422 | createTrackerResponse429) & {
   headers: Headers;
 };
 
@@ -361,10 +381,15 @@ export type getTrackerResponse422 = {
   status: 422
 }
 
+export type getTrackerResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type getTrackerResponseSuccess = (getTrackerResponse200) & {
   headers: Headers;
 };
-export type getTrackerResponseError = (getTrackerResponse401 | getTrackerResponse404 | getTrackerResponse422) & {
+export type getTrackerResponseError = (getTrackerResponse401 | getTrackerResponse404 | getTrackerResponse422 | getTrackerResponse429) & {
   headers: Headers;
 };
 
@@ -490,10 +515,15 @@ export type updateTrackerResponse422 = {
   status: 422
 }
 
+export type updateTrackerResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type updateTrackerResponseSuccess = (updateTrackerResponse200) & {
   headers: Headers;
 };
-export type updateTrackerResponseError = (updateTrackerResponse401 | updateTrackerResponse404 | updateTrackerResponse422) & {
+export type updateTrackerResponseError = (updateTrackerResponse401 | updateTrackerResponse404 | updateTrackerResponse422 | updateTrackerResponse429) & {
   headers: Headers;
 };
 
@@ -605,10 +635,15 @@ export type deleteTrackerResponse422 = {
   status: 422
 }
 
+export type deleteTrackerResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type deleteTrackerResponseSuccess = (deleteTrackerResponse204) & {
   headers: Headers;
 };
-export type deleteTrackerResponseError = (deleteTrackerResponse401 | deleteTrackerResponse404 | deleteTrackerResponse422) & {
+export type deleteTrackerResponseError = (deleteTrackerResponse401 | deleteTrackerResponse404 | deleteTrackerResponse422 | deleteTrackerResponse429) & {
   headers: Headers;
 };
 
@@ -700,8 +735,13 @@ export type exportCsvResponse422 = {
   status: 422
 }
 
+export type exportCsvResponse429 = {
+  data: Problem
+  status: 429
+}
+
 ;
-export type exportCsvResponseError = (exportCsvResponse401 | exportCsvResponse404 | exportCsvResponse422) & {
+export type exportCsvResponseError = (exportCsvResponse401 | exportCsvResponse404 | exportCsvResponse422 | exportCsvResponse429) & {
   headers: Headers;
 };
 

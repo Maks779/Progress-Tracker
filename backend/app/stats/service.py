@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import clock
@@ -13,8 +13,8 @@ from app.goals.models import Goal
 from app.goals.rules import week_start
 from app.sessions import rules as session_rules
 from app.sessions import service as sessions
-from app.sessions.models import Session, StrengthEntry, StrengthSet
-from app.sessions.reading import reading_rows
+from app.sessions.models import ReadingEntry, Session, StrengthEntry, StrengthSet
+from app.sessions.reading import ReadingRow, pages_by_session, reading_rows
 from app.stats import rules
 from app.stats.schemas import (
     Bucket,
@@ -70,7 +70,8 @@ async def home(db: AsyncSession, user: UserAccount) -> HomeStats:
     today = clock.today_in(user.timezone)
     monday = week_start(today)
     week = await sessions_between(db, user.id, monday, monday + timedelta(days=6))
-    pages = {row.session_id: row.pages_read for row in await reading_rows(db, user.id)}
+    books = {s.reading_entry.book_id for s in week if s.reading_entry is not None}
+    pages = await pages_by_session(db, user.id, books)
 
     pinned = None
     up_next = None
@@ -162,6 +163,62 @@ async def _first_session_date(
     return await db.scalar(query)
 
 
+def _sessions_in(
+    user_id: UUID, start: date, end: date, tracker_id: UUID | None
+) -> list[ColumnElement[bool]]:
+    """Conditions for the active sessions of a date range, of one tracker when it is given."""
+    conditions = [
+        Session.user_id == user_id,
+        Session.deleted_at.is_(None),
+        Session.local_date >= start,
+        Session.local_date <= end,
+    ]
+    if tracker_id is not None:
+        conditions.append(Session.tracker_id == tracker_id)
+    return conditions
+
+
+async def _daily_volume(
+    db: AsyncSession, user_id: UUID, start: date, end: date, tracker_id: UUID | None
+) -> dict[date, Decimal]:
+    """Training volume per day (weight × reps of working sets with a weight), summed in SQL."""
+    rows = await db.execute(
+        select(Session.local_date, func.sum(StrengthSet.weight_kg * StrengthSet.reps))
+        .join(StrengthEntry, StrengthEntry.session_id == Session.id)
+        .join(StrengthSet, StrengthSet.strength_entry_id == StrengthEntry.id)
+        .where(
+            *_sessions_in(user_id, start, end, tracker_id),
+            StrengthSet.kind == "working",
+            StrengthSet.weight_kg.is_not(None),
+        )
+        .group_by(Session.local_date)
+    )
+    return {day: Decimal(total) for day, total in rows}
+
+
+async def _pages_in(
+    db: AsyncSession, user_id: UUID, start: date, end: date, tracker_id: UUID | None
+) -> list[ReadingRow]:
+    """Reading sessions of the range with the pages each added (counted from earlier ones)."""
+    books = set(
+        (
+            await db.scalars(
+                select(ReadingEntry.book_id)
+                .distinct()
+                .join(Session, Session.id == ReadingEntry.session_id)
+                .where(*_sessions_in(user_id, start, end, tracker_id))
+            )
+        ).all()
+    )
+    if not books:
+        return []
+    return [
+        row
+        for row in await reading_rows(db, user_id, books)
+        if start <= row.local_date <= end and tracker_id in (None, row.tracker_id)
+    ]
+
+
 async def progress(
     db: AsyncSession, user: UserAccount, period: rules.Period, tracker_id: UUID | None
 ) -> ProgressStats:
@@ -169,22 +226,20 @@ async def progress(
     first = await _first_session_date(db, user.id, tracker_id)
     start, end = rules.period_range(period, today, first)
     kind = rules.bucket_kind(period)
-    in_period = await sessions_between(db, user.id, start, end, tracker_id)
-    pages = {row.session_id: row.pages_read for row in await reading_rows(db, user.id)}
 
     volume_buckets = {day: Decimal(0) for day in rules.bucket_starts(kind, start, end)}
     page_buckets = dict.fromkeys(volume_buckets, Decimal(0))
-    for session in in_period:
-        bucket = rules.bucket_of(kind, session.local_date)
-        volume_buckets[bucket] += volume(session)
-        page_buckets[bucket] += pages.get(session.id, 0)
+    for day, total in (await _daily_volume(db, user.id, start, end, tracker_id)).items():
+        volume_buckets[rules.bucket_of(kind, day)] += total
+    for row in await _pages_in(db, user.id, start, end, tracker_id):
+        page_buckets[rules.bucket_of(kind, row.local_date)] += row.pages_read
 
     total_volume = sum(volume_buckets.values(), Decimal(0))
     change = None
     if period != "all":
         previous_start, previous_end = rules.previous_range(start, end)
-        previous = await sessions_between(db, user.id, previous_start, previous_end, tracker_id)
-        change = rules.change_percent(total_volume, sum((volume(s) for s in previous), Decimal(0)))
+        previous = await _daily_volume(db, user.id, previous_start, previous_end, tracker_id)
+        change = rules.change_percent(total_volume, sum(previous.values(), Decimal(0)))
 
     books_query = (
         select(func.count())
@@ -196,7 +251,16 @@ async def progress(
             Book.finished_date <= end,
         )
     )
-    active_days = sorted({session.local_date for session in in_period})
+    active_days = list(
+        (
+            await db.scalars(
+                select(Session.local_date)
+                .distinct()
+                .where(*_sessions_in(user.id, start, end, tracker_id))
+                .order_by(Session.local_date)
+            )
+        ).all()
+    )
     return ProgressStats(
         period=period,
         bucket=kind,

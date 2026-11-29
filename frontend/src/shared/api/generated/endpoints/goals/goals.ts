@@ -24,9 +24,19 @@
  * - Sign up, password reset requests and reset links: 20 per 15 minutes per IP address;
  *   reset requests also 5 per 15 minutes per email.
  * - Password checks on `/me/password` and `/me/delete`: 5 per 15 minutes per account.
+ * - Changes (`POST`, `PUT`, `PATCH` and `DELETE`): 300 per 15 minutes per account.
+ *   Sign-in requests (`/auth`), password changes and account deletion are not counted, so an
+ *   account can always be deleted.
+ * - Exports (`/me/export.json`, `/trackers/{tracker_id}/export.csv`): 10 per 15
+ *   minutes per account, and at most 2 at once on the server.
  * - IPv6 addresses count per /64 network.
  *
  * Over a limit the API answers `429` with `Retry-After`.
+ *
+ * An account holds at most 100 trackers, 500 goals,
+ * 500 custom exercises, 2,000 books, 20,000 sessions and
+ * 100,000 strength sets, deleted ones included. Creating more answers `409` with the
+ * code `limit_reached`.
  *
  * ## Conventions
  *
@@ -111,10 +121,15 @@ export type listGoalsResponse422 = {
   status: 422
 }
 
+export type listGoalsResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type listGoalsResponseSuccess = (listGoalsResponse200) & {
   headers: Headers;
 };
-export type listGoalsResponseError = (listGoalsResponse401 | listGoalsResponse404 | listGoalsResponse422) & {
+export type listGoalsResponseError = (listGoalsResponse401 | listGoalsResponse404 | listGoalsResponse422 | listGoalsResponse429) & {
   headers: Headers;
 };
 
@@ -247,10 +262,15 @@ export type createGoalResponse422 = {
   status: 422
 }
 
+export type createGoalResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type createGoalResponseSuccess = (createGoalResponse201) & {
   headers: Headers;
 };
-export type createGoalResponseError = (createGoalResponse401 | createGoalResponse404 | createGoalResponse422) & {
+export type createGoalResponseError = (createGoalResponse401 | createGoalResponse404 | createGoalResponse422 | createGoalResponse429) & {
   headers: Headers;
 };
 
@@ -361,10 +381,15 @@ export type getGoalResponse422 = {
   status: 422
 }
 
+export type getGoalResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type getGoalResponseSuccess = (getGoalResponse200) & {
   headers: Headers;
 };
-export type getGoalResponseError = (getGoalResponse401 | getGoalResponse404 | getGoalResponse422) & {
+export type getGoalResponseError = (getGoalResponse401 | getGoalResponse404 | getGoalResponse422 | getGoalResponse429) & {
   headers: Headers;
 };
 
@@ -490,10 +515,15 @@ export type updateGoalResponse422 = {
   status: 422
 }
 
+export type updateGoalResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type updateGoalResponseSuccess = (updateGoalResponse200) & {
   headers: Headers;
 };
-export type updateGoalResponseError = (updateGoalResponse401 | updateGoalResponse404 | updateGoalResponse422) & {
+export type updateGoalResponseError = (updateGoalResponse401 | updateGoalResponse404 | updateGoalResponse422 | updateGoalResponse429) & {
   headers: Headers;
 };
 
@@ -605,10 +635,15 @@ export type deleteGoalResponse422 = {
   status: 422
 }
 
+export type deleteGoalResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type deleteGoalResponseSuccess = (deleteGoalResponse204) & {
   headers: Headers;
 };
-export type deleteGoalResponseError = (deleteGoalResponse401 | deleteGoalResponse404 | deleteGoalResponse422) & {
+export type deleteGoalResponseError = (deleteGoalResponse401 | deleteGoalResponse404 | deleteGoalResponse422 | deleteGoalResponse429) & {
   headers: Headers;
 };
 

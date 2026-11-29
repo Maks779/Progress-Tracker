@@ -24,9 +24,19 @@
  * - Sign up, password reset requests and reset links: 20 per 15 minutes per IP address;
  *   reset requests also 5 per 15 minutes per email.
  * - Password checks on `/me/password` and `/me/delete`: 5 per 15 minutes per account.
+ * - Changes (`POST`, `PUT`, `PATCH` and `DELETE`): 300 per 15 minutes per account.
+ *   Sign-in requests (`/auth`), password changes and account deletion are not counted, so an
+ *   account can always be deleted.
+ * - Exports (`/me/export.json`, `/trackers/{tracker_id}/export.csv`): 10 per 15
+ *   minutes per account, and at most 2 at once on the server.
  * - IPv6 addresses count per /64 network.
  *
  * Over a limit the API answers `429` with `Retry-After`.
+ *
+ * An account holds at most 100 trackers, 500 goals,
+ * 500 custom exercises, 2,000 books, 20,000 sessions and
+ * 100,000 strength sets, deleted ones included. Creating more answers `409` with the
+ * code `limit_reached`.
  *
  * ## Conventions
  *
@@ -111,10 +121,15 @@ export type readMeResponse422 = {
   status: 422
 }
 
+export type readMeResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type readMeResponseSuccess = (readMeResponse200) & {
   headers: Headers;
 };
-export type readMeResponseError = (readMeResponse401 | readMeResponse404 | readMeResponse422) & {
+export type readMeResponseError = (readMeResponse401 | readMeResponse404 | readMeResponse422 | readMeResponse429) & {
   headers: Headers;
 };
 
@@ -240,10 +255,15 @@ export type updateMeResponse422 = {
   status: 422
 }
 
+export type updateMeResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type updateMeResponseSuccess = (updateMeResponse200) & {
   headers: Headers;
 };
-export type updateMeResponseError = (updateMeResponse401 | updateMeResponse404 | updateMeResponse422) & {
+export type updateMeResponseError = (updateMeResponse401 | updateMeResponse404 | updateMeResponse422 | updateMeResponse429) & {
   headers: Headers;
 };
 
@@ -354,10 +374,15 @@ export type changePasswordResponse422 = {
   status: 422
 }
 
+export type changePasswordResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type changePasswordResponseSuccess = (changePasswordResponse204) & {
   headers: Headers;
 };
-export type changePasswordResponseError = (changePasswordResponse401 | changePasswordResponse404 | changePasswordResponse422) & {
+export type changePasswordResponseError = (changePasswordResponse401 | changePasswordResponse404 | changePasswordResponse422 | changePasswordResponse429) & {
   headers: Headers;
 };
 
@@ -468,10 +493,15 @@ export type deleteAccountResponse422 = {
   status: 422
 }
 
+export type deleteAccountResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type deleteAccountResponseSuccess = (deleteAccountResponse204) & {
   headers: Headers;
 };
-export type deleteAccountResponseError = (deleteAccountResponse401 | deleteAccountResponse404 | deleteAccountResponse422) & {
+export type deleteAccountResponseError = (deleteAccountResponse401 | deleteAccountResponse404 | deleteAccountResponse422 | deleteAccountResponse429) & {
   headers: Headers;
 };
 
@@ -582,10 +612,15 @@ export type exportJsonResponse422 = {
   status: 422
 }
 
+export type exportJsonResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type exportJsonResponseSuccess = (exportJsonResponse200) & {
   headers: Headers;
 };
-export type exportJsonResponseError = (exportJsonResponse401 | exportJsonResponse404 | exportJsonResponse422) & {
+export type exportJsonResponseError = (exportJsonResponse401 | exportJsonResponse404 | exportJsonResponse422 | exportJsonResponse429) & {
   headers: Headers;
 };
 

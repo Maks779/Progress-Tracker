@@ -83,3 +83,25 @@ def new_records(earlier: Iterable[LoggedSet], current: Iterable[LoggedSet]) -> l
         if before is None or _score(record_type, record.set) > _score(record_type, before.set):
             result.append(record)
     return result
+
+
+def record_counts(sessions: Iterable[list[LoggedSet]]) -> list[int]:
+    """How many records each session set, for sessions given oldest first, in one pass.
+
+    The same numbers as `new_records(earlier, current)` for every session: the best set of
+    each type so far is kept and updated as the sessions go by, so a long history is read once
+    instead of once per session. The first session is the baseline and sets none.
+    """
+    counts = []
+    so_far: dict[RecordType, Record] = {}
+    for current in sessions:
+        found = bests(current)
+        beats = {
+            record_type: record
+            for record_type, record in found.items()
+            if record_type not in so_far
+            or _score(record_type, record.set) > _score(record_type, so_far[record_type].set)
+        }
+        counts.append(len(beats) if so_far else 0)
+        so_far.update(beats)
+    return counts

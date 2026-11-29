@@ -24,9 +24,19 @@
  * - Sign up, password reset requests and reset links: 20 per 15 minutes per IP address;
  *   reset requests also 5 per 15 minutes per email.
  * - Password checks on `/me/password` and `/me/delete`: 5 per 15 minutes per account.
+ * - Changes (`POST`, `PUT`, `PATCH` and `DELETE`): 300 per 15 minutes per account.
+ *   Sign-in requests (`/auth`), password changes and account deletion are not counted, so an
+ *   account can always be deleted.
+ * - Exports (`/me/export.json`, `/trackers/{tracker_id}/export.csv`): 10 per 15
+ *   minutes per account, and at most 2 at once on the server.
  * - IPv6 addresses count per /64 network.
  *
  * Over a limit the API answers `429` with `Retry-After`.
+ *
+ * An account holds at most 100 trackers, 500 goals,
+ * 500 custom exercises, 2,000 books, 20,000 sessions and
+ * 100,000 strength sets, deleted ones included. Creating more answers `409` with the
+ * code `limit_reached`.
  *
  * ## Conventions
  *
@@ -110,10 +120,15 @@ export type listBooksResponse422 = {
   status: 422
 }
 
+export type listBooksResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type listBooksResponseSuccess = (listBooksResponse200) & {
   headers: Headers;
 };
-export type listBooksResponseError = (listBooksResponse401 | listBooksResponse404 | listBooksResponse422) & {
+export type listBooksResponseError = (listBooksResponse401 | listBooksResponse404 | listBooksResponse422 | listBooksResponse429) & {
   headers: Headers;
 };
 
@@ -246,10 +261,15 @@ export type getBookResponse422 = {
   status: 422
 }
 
+export type getBookResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type getBookResponseSuccess = (getBookResponse200) & {
   headers: Headers;
 };
-export type getBookResponseError = (getBookResponse401 | getBookResponse404 | getBookResponse422) & {
+export type getBookResponseError = (getBookResponse401 | getBookResponse404 | getBookResponse422 | getBookResponse429) & {
   headers: Headers;
 };
 
@@ -380,10 +400,15 @@ export type putBookResponse422 = {
   status: 422
 }
 
+export type putBookResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type putBookResponseSuccess = (putBookResponse200 | putBookResponse201) & {
   headers: Headers;
 };
-export type putBookResponseError = (putBookResponse401 | putBookResponse404 | putBookResponse422) & {
+export type putBookResponseError = (putBookResponse401 | putBookResponse404 | putBookResponse422 | putBookResponse429) & {
   headers: Headers;
 };
 
@@ -495,10 +520,15 @@ export type deleteBookResponse422 = {
   status: 422
 }
 
+export type deleteBookResponse429 = {
+  data: Problem
+  status: 429
+}
+
 export type deleteBookResponseSuccess = (deleteBookResponse204) & {
   headers: Headers;
 };
-export type deleteBookResponseError = (deleteBookResponse401 | deleteBookResponse404 | deleteBookResponse422) & {
+export type deleteBookResponseError = (deleteBookResponse401 | deleteBookResponse404 | deleteBookResponse422 | deleteBookResponse429) & {
   headers: Headers;
 };
 

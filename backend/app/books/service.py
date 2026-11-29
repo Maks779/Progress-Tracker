@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock
+from app import clock, limits
 from app.books import rules
 from app.books.models import Book
 from app.books.schemas import BookOut, BookWrite
@@ -91,6 +91,7 @@ async def put_book(
     book = await db.get(Book, book_id)
     created = book is None
     if created:
+        await limits.ensure_room(db, Book, user.id, limits.BOOKS, "books")
         book = Book(id=book_id, user_id=user.id, **data.model_dump())
         db.add(book)
     elif book.user_id != user.id or book.deleted_at is not None:

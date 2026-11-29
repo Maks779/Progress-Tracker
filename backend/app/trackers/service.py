@@ -3,7 +3,7 @@ from uuid import UUID
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import clock
+from app import clock, limits
 from app.errors import field_error
 from app.goals.models import Goal
 from app.ownership import get_owned
@@ -70,6 +70,7 @@ async def ensure_main_tracker(db: AsyncSession, user: UserAccount) -> None:
 
 
 async def create_tracker(db: AsyncSession, user: UserAccount, data: TrackerCreate) -> Tracker:
+    await limits.ensure_room(db, Tracker, user.id, limits.TRACKERS, "trackers")
     last_position = await db.scalar(
         select(func.max(Tracker.position)).where(
             Tracker.user_id == user.id, Tracker.deleted_at.is_(None)
